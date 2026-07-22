@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Dashboard | RuralEduAttend</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .wrap { max-width: 700px; margin: 0 auto; padding: 90px 20px 60px; }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 10px; }
+  .panel {
+    background: rgba(255,255,255,0.6);
+    border: 1px solid rgba(202,40,81,0.18);
+    border-radius: 18px; padding: 24px; margin-bottom: 22px;
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 8px 24px rgba(202,40,81,0.10);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    animation: fadeInUp 0.5s ease both;
+  }
+  .panel:hover { transform: translateY(-3px); box-shadow: 0 14px 32px rgba(202,40,81,0.16); }
+  .btn {
+    background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 10px;
+    cursor: pointer; font-size: 0.95rem; transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    box-shadow: 0 4px 14px rgba(202,40,81,0.2);
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(202,40,81,0.3); }
+  .btn.secondary {
+    background: rgba(255,255,255,0.7); color: var(--primary);
+    border: 1px solid rgba(202,40,81,0.25); box-shadow: none;
+  }
+  .btn.secondary:hover { background: rgba(255,255,255,0.95); box-shadow: 0 6px 16px rgba(202,40,81,0.15); }
+  video, canvas { width: 100%; max-width: 380px; border-radius: 14px; background: #000; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid rgba(202,40,81,0.12); }
+  tbody tr { transition: background 0.15s ease; }
+  tbody tr:hover { background: rgba(255,177,115,0.14); }
+  .badge { padding: 3px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+  .badge.present { background: rgba(47,158,91,0.16); color: var(--success); }
+  .badge.absent { background: rgba(193,39,45,0.14); color: var(--danger); }
+  #offlineBanner { display:none; background: rgba(233,162,59,0.18); color:#8a4a1c; padding:10px 16px; border-radius:10px; margin-bottom:16px; }
+  #offlineBanner.show { display: block; }
+  @keyframes fadeInUp { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="offlineBanner">
+    <i class="fas fa-wifi"></i> <span id="offlineText"></span>
+    <button class="btn secondary" style="margin-left:10px; padding:4px 12px;" onclick="syncNow()">Sync Now</button>
+  </div>
+
+  <div class="top-bar">
+    <div>
+      <h2><i class="fas fa-user-graduate"></i> Student Dashboard</h2>
+      <p style="opacity:0.7;" id="studentName"></p>
+    </div>
+    <div>
+      <a href="index.html" class="btn secondary">Home</a>
+      <button class="btn secondary" onclick="logout()">Log Out</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h3><i class="fas fa-qrcode"></i> Check In — Scan Class QR Code</h3>
+    <p style="opacity:0.7; margin: 6px 0 14px;">Point your camera at the QR code your teacher is displaying.</p>
+    <video id="qrVideo" autoplay playsinline></video>
+    <canvas id="qrCanvas" style="display:none;"></canvas>
+    <div style="margin-top:12px;">
+      <button class="btn" id="startQrCam">Start Camera</button>
+      <button class="btn secondary" id="scanQrBtn" disabled>Capture & Check In</button>
+    </div>
+    <div id="qrResult" style="margin-top:12px;"></div>
+  </div>
+
+  <div class="panel">
+    <h3><i class="fas fa-calendar-check"></i> My Attendance History</h3>
+    <table>
+      <thead><tr><th>Date</th><th>Status</th><th>Method</th></tr></thead>
+      <tbody id="historyBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script src="js/offline-queue.js"></script>
+<script>
+  const API_BASE = window.location.origin;
+  const token = localStorage.getItem('auth_token');
+  const studentId = localStorage.getItem('user_id');
+
+  if (!token || localStorage.getItem('user_role') !== 'student') {
+    window.location.href = 'login.html';
+  }
+  document.getElementById('studentName').textContent = `Logged in as ${localStorage.getItem('user_name')} (${studentId})`;
+
+  function logout() {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_role');
+    window.location.href = 'login.html';
+  }
+
+  function updateOfflineBanner() {
+    const banner = document.getElementById('offlineBanner');
+    const text = document.getElementById('offlineText');
+    const qLen = queueLength();
+    if (!navigator.onLine) {
+      banner.classList.add('show');
+      text.textContent = `You're offline. ${qLen} check-in(s) queued and will sync automatically.`;
+    } else if (qLen > 0) {
+      banner.classList.add('show');
+      text.textContent = `Back online — ${qLen} check-in(s) waiting to sync.`;
+    } else {
+      banner.classList.remove('show');
+    }
+  }
+  window.addEventListener('online', updateOfflineBanner);
+  window.addEventListener('offline', updateOfflineBanner);
+  setInterval(updateOfflineBanner, 3000);
+  updateOfflineBanner();
+
+  async function syncNow() {
+    const { synced } = await flushQueue(token);
+    updateOfflineBanner();
+    if (synced > 0) loadHistory();
+  }
+
+  document.getElementById('startQrCam').addEventListener('click', async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      document.getElementById('qrVideo').srcObject = stream;
+      document.getElementById('scanQrBtn').disabled = false;
+    } catch (e) {
+      document.getElementById('qrResult').innerHTML = `<span style="color:var(--danger)">Camera access failed: ${e.message}</span>`;
+    }
+  });
+
+  document.getElementById('scanQrBtn').addEventListener('click', async () => {
+    const video = document.getElementById('qrVideo');
+    const canvas = document.getElementById('qrCanvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video, 0, 0);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
+
+    const fd = new FormData();
+    fd.append('photo', blob, 'capture.jpg');
+
+    const resultEl = document.getElementById('qrResult');
+    resultEl.textContent = 'Scanning...';
+
+    const outcome = await sendOrQueue(`${API_BASE}/api/attendance/mark-qr`, {
+      authToken: token, body: fd, fileField: 'photo'
+    });
+
+    if (outcome.queued) {
+      resultEl.innerHTML = `<span style="color:#B8860B">Offline — check-in queued, will process once back online.</span>`;
+      updateOfflineBanner();
+      return;
+    }
+
+    const data = await outcome.response.json();
+    if (data.matched) {
+      resultEl.innerHTML = `<span style="color:var(--success)">✅ Checked in for class ${data.class_id}.</span>`;
+      loadHistory();
+    } else {
+      resultEl.innerHTML = `<span style="color:var(--danger)">❌ ${data.reason}</span>`;
+    }
+  });
+
+  async function loadHistory() {
+    const res = await fetch(`${API_BASE}/api/attendance/student/${studentId}`, { headers: { Authorization: `Bearer ${token}` } });
+    const rows = await res.json();
+    document.getElementById('historyBody').innerHTML = rows.length
+      ? rows.map(r => `<tr><td>${r.date}</td><td><span class="badge ${r.status}">${r.status}</span></td><td>${r.method}</td></tr>`).join('')
+      : '<tr><td colspan="3" style="opacity:0.6; text-align:center;">No attendance recorded yet.</td></tr>';
+  }
+
+  loadHistory();
+</script>
+</body>
+</html>

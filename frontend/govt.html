@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Government Dashboard | RuralEduAttend</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .wrap { max-width: 1000px; margin: 0 auto; padding: 90px 20px 60px; }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 10px; }
+  .panel {
+    background: rgba(255,255,255,0.6);
+    border: 1px solid rgba(202,40,81,0.18);
+    border-radius: 18px; padding: 24px; margin-bottom: 22px;
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 8px 24px rgba(202,40,81,0.10);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    animation: fadeInUp 0.5s ease both;
+  }
+  .panel:hover { transform: translateY(-3px); box-shadow: 0 14px 32px rgba(202,40,81,0.16); }
+  .btn {
+    background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 10px;
+    cursor: pointer; font-size: 0.95rem; transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 4px 14px rgba(202,40,81,0.2);
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(202,40,81,0.3); }
+  .btn.secondary {
+    background: rgba(255,255,255,0.7); color: var(--primary);
+    border: 1px solid rgba(202,40,81,0.25); box-shadow: none;
+  }
+  .btn.secondary:hover { background: rgba(255,255,255,0.95); box-shadow: 0 6px 16px rgba(202,40,81,0.15); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid rgba(202,40,81,0.12); }
+  tbody tr { transition: background 0.15s ease; }
+  tbody tr:hover { background: rgba(255,177,115,0.14); }
+  .stat-row { display: flex; gap: 18px; flex-wrap: wrap; margin-bottom: 20px; }
+  .stat-card {
+    flex: 1; min-width: 160px;
+    background: rgba(255,255,255,0.62);
+    border: 1px solid rgba(202,40,81,0.18);
+    border-radius: 14px; padding: 18px; text-align: center;
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 8px 22px rgba(202,40,81,0.10);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    animation: fadeInUp 0.5s ease both;
+    border-top: 3px solid var(--primary);
+  }
+  .stat-card:hover { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(202,40,81,0.18); }
+  .stat-card .num { font-size: 2rem; font-weight: 700; color: var(--primary); }
+  @keyframes fadeInUp { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top-bar">
+    <div>
+      <h2><i class="fas fa-landmark"></i> Government Dashboard</h2>
+      <p style="opacity:0.7;" id="govtName"></p>
+    </div>
+    <div>
+      <a href="index.html" class="btn secondary">Home</a>
+      <button class="btn secondary" onclick="logout()">Log Out</button>
+    </div>
+  </div>
+
+  <div class="stat-row" id="statCards"></div>
+
+  <div class="panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <h3><i class="fas fa-school"></i> Schools — Today's Attendance & Meal Eligibility</h3>
+      <button class="btn" onclick="downloadCSV()"><i class="fas fa-download"></i> Download CSV</button>
+    </div>
+    <table>
+      <thead><tr><th>School</th><th>District</th><th>Total Students</th><th>Present Today</th><th>Attendance Rate</th><th>Meal-Eligible</th></tr></thead>
+      <tbody id="schoolsBody"></tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <p style="opacity:0.6; font-size:0.9rem;">
+      <i class="fas fa-info-circle"></i> Meal eligibility is derived directly from today's attendance status —
+      a student marked present today is counted as meal-eligible today. There's no separate meal-tracking
+      system to keep in sync; this is exactly the kind of cross-scheme reporting gap the problem statement
+      calls out around mid-day meal reporting.
+    </p>
+  </div>
+</div>
+
+<script>
+  const API_BASE = window.location.origin;
+  const token = localStorage.getItem('auth_token');
+
+  if (!token || localStorage.getItem('user_role') !== 'govt') {
+    window.location.href = 'login.html';
+  }
+  document.getElementById('govtName').textContent = `Logged in as ${localStorage.getItem('user_name')}`;
+
+  function logout() {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_role');
+    window.location.href = 'login.html';
+  }
+
+  async function loadSummary() {
+    const res = await fetch(`${API_BASE}/api/reports/govt/summary`, { headers: { Authorization: `Bearer ${token}` } });
+    const schools = await res.json();
+
+    const totalStudents = schools.reduce((sum, s) => sum + s.total_students, 0);
+    const totalPresent = schools.reduce((sum, s) => sum + s.present_today, 0);
+    const overallRate = totalStudents ? ((totalPresent / totalStudents) * 100).toFixed(1) : '—';
+
+    document.getElementById('statCards').innerHTML = `
+      <div class="stat-card"><div class="num">${schools.length}</div><div>Schools</div></div>
+      <div class="stat-card"><div class="num">${totalStudents}</div><div>Total Students</div></div>
+      <div class="stat-card"><div class="num">${totalPresent}</div><div>Present Today</div></div>
+      <div class="stat-card"><div class="num">${overallRate}%</div><div>Overall Attendance</div></div>
+    `;
+
+    document.getElementById('schoolsBody').innerHTML = schools.map(s => `
+      <tr>
+        <td>${s.name}</td>
+        <td>${s.district}</td>
+        <td>${s.total_students}</td>
+        <td>${s.present_today}</td>
+        <td>${s.attendance_rate !== null ? s.attendance_rate + '%' : '—'}</td>
+        <td>${s.meal_eligible_today}</td>
+      </tr>
+    `).join('');
+  }
+
+  async function downloadCSV() {
+    const res = await fetch(`${API_BASE}/api/reports/govt/summary/csv`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!res.ok) { alert('Could not download report.'); return; }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `district_summary_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  loadSummary();
+</script>
+</body>
+</html>

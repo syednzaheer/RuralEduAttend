@@ -1,0 +1,13 @@
+fastapi>=0.115
+uvicorn[standard]>=0.32
+pydantic>=2.9
+python-jose[cryptography]>=3.3
+python-multipart>=0.0.9
+qrcode>=7.4
+pillow>=10.4
+# Pinned exactly, not a range: opencv-contrib-python 5.0.0.93 was confirmed
+# to resolve from the unpinned >=4.8 range and ships without the Haar
+# cascade XML data files, which breaks every face detection call with a
+# 500 on a completely fresh install. 4.10.0.84 is confirmed to ship them.
+opencv-contrib-python==4.10.0.84
+numpy>=1.26

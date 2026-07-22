@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Dashboard | RuralEduAttend</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 90px 20px 60px; }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 10px; }
+  .panel {
+    background: rgba(255,255,255,0.6);
+    border: 1px solid rgba(202,40,81,0.18);
+    border-radius: 18px; padding: 24px; margin-bottom: 22px;
+    backdrop-filter: blur(16px) saturate(160%);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 8px 24px rgba(202,40,81,0.10);
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+    animation: fadeInUp 0.5s ease both;
+  }
+  .panel:hover { transform: translateY(-3px); box-shadow: 0 14px 32px rgba(202,40,81,0.16); }
+  .btn {
+    background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 10px;
+    cursor: pointer; font-size: 0.95rem; transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+    box-shadow: 0 4px 14px rgba(202,40,81,0.2);
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(202,40,81,0.3); }
+  .btn.secondary {
+    background: rgba(255,255,255,0.7); color: var(--primary);
+    border: 1px solid rgba(202,40,81,0.25); box-shadow: none;
+  }
+  .btn.secondary:hover { background: rgba(255,255,255,0.95); box-shadow: 0 6px 16px rgba(202,40,81,0.15); }
+  .btn.success { background: var(--success); box-shadow: 0 4px 14px rgba(47,158,91,0.25); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  video, canvas { width: 100%; max-width: 380px; border-radius: 14px; background: #000; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid rgba(202,40,81,0.12); }
+  tbody tr { transition: background 0.15s ease; }
+  tbody tr:hover { background: rgba(255,177,115,0.14); }
+  .badge { padding: 3px 10px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; }
+  .badge.present { background: rgba(47,158,91,0.16); color: var(--success); }
+  .badge.absent { background: rgba(193,39,45,0.14); color: var(--danger); }
+  #offlineBanner { display:none; background: rgba(233,162,59,0.18); color:#8a4a1c; padding:10px 16px; border-radius:10px; margin-bottom:16px; }
+  #offlineBanner.show { display: block; }
+  select {
+    padding: 8px 12px; border-radius: 8px; background: rgba(255,255,255,0.85);
+    color: var(--dark); border: 1px solid rgba(202,40,81,0.2); font-size: 0.95rem;
+    transition: border-color 0.2s ease;
+  }
+  select:focus { outline: none; border-color: var(--secondary); }
+  @keyframes fadeInUp { from { opacity:0; transform: translateY(14px); } to { opacity:1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="offlineBanner">
+    <i class="fas fa-wifi"></i> <span id="offlineText"></span>
+    <button class="btn secondary" style="margin-left:10px; padding:4px 12px;" onclick="syncNow()">Sync Now</button>
+  </div>
+
+  <div class="top-bar">
+    <div>
+      <h2><i class="fas fa-chalkboard-teacher"></i> Teacher Dashboard</h2>
+      <p style="opacity:0.7;" id="teacherName"></p>
+    </div>
+    <div>
+      <a href="index.html" class="btn secondary">Home</a>
+      <button class="btn secondary" onclick="logout()">Log Out</button>
+    </div>
+  </div>
+
+  <!-- Face recognition attendance -->
+  <div class="panel">
+    <h3><i class="fas fa-user-check"></i> Mark Attendance — Face Recognition</h3>
+    <p style="opacity:0.7; margin: 6px 0 14px;">Have each student step in front of the camera and capture. Runs a real Haar-cascade + LBPH model server-side.</p>
+    <video id="faceVideo" autoplay playsinline></video>
+    <canvas id="faceCanvas" style="display:none;"></canvas>
+    <div style="margin-top:12px;">
+      <button class="btn" id="startFaceCam">Start Camera</button>
+      <button class="btn success" id="captureFaceBtn" disabled>Capture & Check In</button>
+    </div>
+    <div id="faceResult" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- QR code for the class -->
+  <div class="panel">
+    <h3><i class="fas fa-qrcode"></i> Today's Class QR Code</h3>
+    <p style="opacity:0.7; margin: 6px 0 14px;">Display this for students to scan with their own phone (Student Dashboard → Scan QR). Refreshes daily automatically.</p>
+    <button class="btn" onclick="loadQR()">Show Today's QR</button>
+    <div id="qrDisplay" style="margin-top:14px;"></div>
+  </div>
+
+  <!-- Enrollment -->
+  <div class="panel">
+    <h3><i class="fas fa-user-plus"></i> Enroll a Student's Face</h3>
+    <p style="opacity:0.7; margin: 6px 0 14px;">Capture at least 3 photos so the model has more to work with.</p>
+    <select id="enrollStudentSelect"></select>
+    <div style="margin-top:12px;">
+      <video id="enrollVideo" autoplay playsinline></video>
+      <canvas id="enrollCanvas" style="display:none;"></canvas>
+    </div>
+    <div style="margin-top:12px;">
+      <button class="btn" id="startEnrollCam">Start Camera</button>
+      <button class="btn secondary" id="captureEnrollBtn" disabled>Capture Photo (<span id="enrollCount">0</span>/3+)</button>
+      <button class="btn success" id="submitEnrollBtn" disabled>Submit Enrollment</button>
+    </div>
+    <div id="enrollResult" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- Manual attendance + roster -->
+  <div class="panel">
+    <h3><i class="fas fa-clipboard-list"></i> Roster & Manual Attendance</h3>
+    <table id="rosterTable">
+      <thead><tr><th>Student</th><th>Face Enrolled</th><th>Today's Status</th><th>Manual Override</th></tr></thead>
+      <tbody id="rosterBody"></tbody>
+    </table>
+    <button class="btn success" style="margin-top:14px;" onclick="saveManual()">Save Manual Changes</button>
+  </div>
+
+  <!-- Reports -->
+  <div class="panel">
+    <h3><i class="fas fa-file-export"></i> Reports</h3>
+    <button class="btn" onclick="downloadCSV()"><i class="fas fa-download"></i> Download Today's Attendance (CSV)</button>
+  </div>
+
+</div>
+
+<script src="js/offline-queue.js"></script>
+<script>
+  const API_BASE = window.location.origin;
+  const token = localStorage.getItem('auth_token');
+  const CLASS_ID = 1; // demo data seeds one class; a real deployment would let a teacher pick from their assigned classes
+
+  if (!token || localStorage.getItem('user_role') !== 'teacher') {
+    window.location.href = 'login.html';
+  }
+  document.getElementById('teacherName').textContent = `Logged in as ${localStorage.getItem('user_name')}`;
+
+  function logout() {
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user_role');
+    window.location.href = 'login.html';
+  }
+
+  function authHeaders() { return { 'Authorization': `Bearer ${token}` }; }
+
+  // ---- connectivity banner ----
+  function updateOfflineBanner() {
+    const banner = document.getElementById('offlineBanner');
+    const text = document.getElementById('offlineText');
+    const qLen = queueLength();
+    if (!navigator.onLine) {
+      banner.classList.add('show');
+      text.textContent = `You're offline. ${qLen} attendance record(s) queued and will sync automatically.`;
+    } else if (qLen > 0) {
+      banner.classList.add('show');
+      text.textContent = `Back online — ${qLen} record(s) waiting to sync.`;
+    } else {
+      banner.classList.remove('show');
+    }
+  }
+  window.addEventListener('online', updateOfflineBanner);
+  window.addEventListener('offline', updateOfflineBanner);
+  setInterval(updateOfflineBanner, 3000);
+  updateOfflineBanner();
+
+  async function syncNow() {
+    const { synced } = await flushQueue(token);
+    updateOfflineBanner();
+    if (synced > 0) loadRoster();
+  }
+
+  // ---- camera helpers ----
+  async function startCamera(videoEl) {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+    videoEl.srcObject = stream;
+    return stream;
+  }
+
+  function captureFrame(videoEl, canvasEl) {
+    canvasEl.width = videoEl.videoWidth;
+    canvasEl.height = videoEl.videoHeight;
+    canvasEl.getContext('2d').drawImage(videoEl, 0, 0);
+    return new Promise(resolve => canvasEl.toBlob(resolve, 'image/jpeg', 0.9));
+  }
+
+  // ---- face recognition attendance ----
+  document.getElementById('startFaceCam').addEventListener('click', async () => {
+    try {
+      await startCamera(document.getElementById('faceVideo'));
+      document.getElementById('captureFaceBtn').disabled = false;
+    } catch (e) {
+      document.getElementById('faceResult').innerHTML = `<span style="color:var(--danger)">Camera access failed: ${e.message}</span>`;
+    }
+  });
+
+  document.getElementById('captureFaceBtn').addEventListener('click', async () => {
+    const blob = await captureFrame(document.getElementById('faceVideo'), document.getElementById('faceCanvas'));
+    const fd = new FormData();
+    fd.append('photo', blob, 'capture.jpg');
+
+    const resultEl = document.getElementById('faceResult');
+    resultEl.textContent = 'Checking...';
+
+    const outcome = await sendOrQueue(`${API_BASE}/api/attendance/mark-face?class_id=${CLASS_ID}`, {
+      authToken: token, body: fd, fileField: 'photo'
+    });
+
+    if (outcome.queued) {
+      resultEl.innerHTML = `<span style="color:#B8860B">Offline — capture queued, will process once back online.</span>`;
+      updateOfflineBanner();
+      return;
+    }
+
+    const data = await outcome.response.json();
+    if (data.matched) {
+      resultEl.innerHTML = `<span style="color:var(--success)">✅ ${data.student_name} marked present (match distance ${data.confidence_distance.toFixed(1)})</span>`;
+      loadRoster();
+    } else {
+      resultEl.innerHTML = `<span style="color:var(--danger)">❌ ${data.reason}</span>`;
+    }
+  });
+
+  // ---- QR code ----
+  async function loadQR() {
+    const res = await fetch(`${API_BASE}/api/classes/${CLASS_ID}/qr`, { headers: authHeaders() });
+    const data = await res.json();
+    document.getElementById('qrDisplay').innerHTML =
+      `<img src="data:image/png;base64,${data.qr_png_base64}" style="max-width:220px; border-radius:10px; background:white; padding:10px;">
+       <p style="opacity:0.7; margin-top:8px;">Valid for ${data.date} only.</p>`;
+  }
+
+  // ---- enrollment ----
+  let enrollCaptures = [];
+
+  async function loadRosterIntoSelect() {
+    const res = await fetch(`${API_BASE}/api/classes/${CLASS_ID}/roster`, { headers: authHeaders() });
+    const students = await res.json();
+    const sel = document.getElementById('enrollStudentSelect');
+    sel.innerHTML = students.map(s => `<option value="${s.id}">${s.name} (${s.id})${s.face_enrolled ? ' — already enrolled' : ''}</option>`).join('');
+    return students;
+  }
+
+  document.getElementById('startEnrollCam').addEventListener('click', async () => {
+    try {
+      await startCamera(document.getElementById('enrollVideo'));
+      document.getElementById('captureEnrollBtn').disabled = false;
+    } catch (e) {
+      document.getElementById('enrollResult').innerHTML = `<span style="color:var(--danger)">Camera access failed: ${e.message}</span>`;
+    }
+  });
+
+  document.getElementById('captureEnrollBtn').addEventListener('click', async () => {
+    const blob = await captureFrame(document.getElementById('enrollVideo'), document.getElementById('enrollCanvas'));
+    enrollCaptures.push(blob);
+    document.getElementById('enrollCount').textContent = enrollCaptures.length;
+    if (enrollCaptures.length >= 3) document.getElementById('submitEnrollBtn').disabled = false;
+  });
+
+  document.getElementById('submitEnrollBtn').addEventListener('click', async () => {
+    const studentId = document.getElementById('enrollStudentSelect').value;
+    const fd = new FormData();
+    enrollCaptures.forEach((blob, i) => fd.append('photos', blob, `sample_${i}.jpg`));
+
+    const resultEl = document.getElementById('enrollResult');
+    resultEl.textContent = 'Submitting...';
+
+    try {
+      const res = await fetch(`${API_BASE}/api/enroll/${studentId}`, { method: 'POST', headers: authHeaders(), body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Enrollment failed');
+      resultEl.innerHTML = `<span style="color:var(--success)">✅ Enrolled ${data.samples_captured} sample(s), ${data.total_samples} total for this student.</span>`;
+      enrollCaptures = [];
+      document.getElementById('enrollCount').textContent = '0';
+      document.getElementById('submitEnrollBtn').disabled = true;
+      loadRosterIntoSelect();
+      loadRoster();
+    } catch (e) {
+      resultEl.innerHTML = `<span style="color:var(--danger)">${e.message}</span>`;
+    }
+  });
+
+  // ---- roster + manual attendance ----
+  async function loadRoster() {
+    const [attendanceRes, rosterRes] = await Promise.all([
+      fetch(`${API_BASE}/api/reports/class/${CLASS_ID}`, { headers: authHeaders() }),
+      fetch(`${API_BASE}/api/classes/${CLASS_ID}/roster`, { headers: authHeaders() }),
+    ]);
+    const rows = await attendanceRes.json();
+    const roster = await rosterRes.json();
+    const enrolledMap = Object.fromEntries(roster.map(s => [s.id, s.face_enrolled]));
+
+    const tbody = document.getElementById('rosterBody');
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.name} <span style="opacity:0.5">(${r.id})</span></td>
+        <td>${enrolledMap[r.id] ? '✅' : '—'}</td>
+        <td><span class="badge ${r.status}">${r.status}</span></td>
+        <td>
+          <select data-student="${r.id}" class="manual-override">
+            <option value="">— no change —</option>
+            <option value="present" ${r.status === 'present' ? 'selected' : ''}>Present</option>
+            <option value="absent" ${r.status === 'absent' ? 'selected' : ''}>Absent</option>
+          </select>
+        </td>
+      </tr>
+    `).join('');
+  }
+
+  async function saveManual() {
+    const selects = document.querySelectorAll('.manual-override');
+    const entries = [];
+    selects.forEach(sel => {
+      if (sel.value) entries.push({ student_id: sel.dataset.student, status: sel.value });
+    });
+    if (entries.length === 0) return;
+
+    const today = new Date().toISOString().split('T')[0];
+    const outcome = await sendOrQueue(`${API_BASE}/api/attendance/manual`, {
+      authToken: token, body: { class_id: CLASS_ID, date: today, entries }
+    });
+
+    if (outcome.queued) {
+      alert('Offline — changes queued and will sync automatically.');
+      updateOfflineBanner();
+    } else {
+      loadRoster();
+    }
+  }
+
+  async function downloadCSV() {
+    const res = await fetch(`${API_BASE}/api/reports/class/${CLASS_ID}/csv`, { headers: authHeaders() });
+    if (!res.ok) {
+      alert('Could not download report — check you are still logged in.');
+      return;
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `attendance_class${CLASS_ID}_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  // init
+  loadRoster();
+  loadRosterIntoSelect();
+</script>
+</body>
+</html>
